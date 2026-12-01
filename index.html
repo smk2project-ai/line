@@ -213,7 +213,7 @@
   }
   function introFree() {
     $('enIntroFixed').hidden = true; $('enIntroIn').hidden = false; en.r = '';
-    $('enIntroCands').innerHTML = ''; $('enIntroMsg').hidden = true;
+    $('enIntroCands').innerHTML = ''; $('enIntroMsg').hidden = true; lastQ = '';
     if (en.advs) { en.advs = en.advsBase; drawAdvs(); }
   }
   var lastQ = '';
@@ -225,13 +225,18 @@
     post({ action: 'entryLookup', idToken: liff.getIDToken(), q: q }).then(function (r) {
       if (!r.ok) { $('enIntroMsg').textContent = r.error; return; }
       en.cands = r.cands || [];
+      if ($('enIntro').value.trim() !== q) return;   // 打っている途中で変わった
       if (!en.cands.length) { $('enIntroMsg').textContent = '見つかりませんでした。このお名前のまま登録できます（担当者が確認します）。'; return; }
+      if (en.cands.length === 1) { $('enIntroMsg').hidden = true; introFixed(en.cands[0].name, en.cands[0].code, en.cands[0].advs); return; }   // 1人ならすぐ決める（担当の候補も変わる。12/1）
       $('enIntroMsg').textContent = 'ご紹介者を押してください。';
       $('enIntroCands').innerHTML = en.cands.map(function (c, i) { return '<label><input type="radio" name="introc" value="' + i + '">' + esc(c.name) + ' さん</label>'; }).join('');
     }).catch(function () { lastQ = ''; $('enIntroMsg').textContent = 'うまく探せませんでした。もう一度「探す」を押してください。'; });
   }
   $('enIntroFind').addEventListener('click', function () { lastQ = ''; findIntro(); });
   $('enIntro').addEventListener('change', findIntro);
+  // 打ち終わって少し待ったら探す（「探す」を押さなくても。J005 のようなコードはすぐ決まる）
+  var findTimer = null;
+  $('enIntro').addEventListener('input', function () { clearTimeout(findTimer); findTimer = setTimeout(findIntro, 700); });
   $('enIntroCands').addEventListener('change', function () {
     var c = en.cands[Number(radio('introc'))];
     if (c) introFixed(c.name, c.code, c.advs);
