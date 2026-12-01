@@ -11,6 +11,7 @@
   積立・相談予約（MK2/gas/booking）の完了画面・確認メールの ?t=b<予約の鍵> からも開く → 準備リストがLINEに届く（2026-11-18）。
   ?t= なし＝お客様登録（2026-11-19）：アドバイザーが組織管理で出すQR（?a=担当&r=紹介者&m=a|b|c&z=1|0）。お名前・紹介者・3問 → 準備リスト → 進め方 → 次のボタン（custline Entry.js）。
     進め方 a＝Zoomでまとめて（内山さんの予約）／b＝今から申込サイト／c＝担当アドバイザーと日時を決める（担当の予約ページ。予約サイトで「申込」を受け付けている人だけ出す）
+    a・r なし（2026-12-01）：友だち追加だけの人。紹介者をお名前か代理店コードで探し、担当アドバイザーを選ぶ（紹介者の上のアドバイザー＋内山＋MK2）。
   LINE の ID トークンを受け口GAS（MK2/gas/custline）へ送り、その人の LINE ID を申込と結ぶ。
 -->
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -54,6 +55,10 @@
   .opt input { margin-right: 6px; }
   .opt small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.6; }
   .opt:has(input:checked) { border-color: var(--green); background: #f1fbf4; }
+  .row2 { display: flex; gap: 8px; }
+  .row2 .inp { flex: 1; }
+  .sbtn { flex: none; padding: 0 14px; border: 1px solid var(--green); border-radius: 10px; background: #fff; color: #0a7d3b; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.6; }
   .linkbtn { background: none; border: 0; color: var(--gold); text-decoration: underline; font-size: 13px; cursor: pointer; padding: 0; }
   .spin { width: 28px; height: 28px; margin: 10px auto; border: 3px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: s 1s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
@@ -109,8 +114,14 @@
     <input class="inp" id="enKana" placeholder="例：ヤマダ ハナコ">
     <span class="lbl">ご紹介者</span>
     <div class="fixed" id="enIntroFixed" hidden><span id="enIntroName"></span> さん　<button type="button" class="linkbtn" id="enIntroChg">違う場合</button></div>
-    <input class="inp" id="enIntro" placeholder="ご紹介者のお名前" hidden>
+    <div id="enIntroIn" hidden>
+      <div class="row2"><input class="inp" id="enIntro" placeholder="お名前（フルネーム）か代理店コード"><button type="button" class="sbtn" id="enIntroFind">探す</button></div>
+      <div class="chips" id="enIntroCands" style="margin-top:8px"></div>
+      <p class="hint" id="enIntroMsg" hidden></p>
+    </div>
     <div id="enAdvBox" hidden><span class="lbl">担当アドバイザー</span><div class="fixed"><span id="enAdvName"></span> さん</div></div>
+    <div id="enAdvPick" hidden><span class="lbl">担当アドバイザー</span><div class="chips" id="enAdvChips"></div>
+      <p class="hint">わからないときは「MK2」を選んでください。</p></div>
     <span class="lbl">パスポートをお持ちですか</span>
     <div class="chips"><label><input type="radio" name="passport" value="はい">はい</label><label><input type="radio" name="passport" value="いいえ">いいえ</label></div>
     <span class="lbl">受益者を設定しますか <small>（ご契約者様が亡くなったときに受け取る方。あとからでも設定できます）</small></span>
@@ -183,7 +194,48 @@
   $('go').addEventListener('click', register);
 
   /* ---------- お客様登録 ---------- */
-  var en = { r: '', a: '', mode: 'a', z: '', key: '', next: null, advBook: false };
+  var en = { r: '', a: '', mode: 'a', z: '', key: '', next: null, advBook: false, advs: null, advsBase: [], pickA: '' };
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // 担当アドバイザーを選ぶ（QRで決まっていないとき）。紹介者が変わると出す人が変わる
+  function drawAdvs() {
+    if (!en.advs) return;
+    var list = en.advs;
+    if (!list.some(function (a) { return a.code === en.pickA; })) en.pickA = '';
+    $('enAdvChips').innerHTML = list.map(function (a) {
+      return '<label><input type="radio" name="adv" value="' + esc(a.code) + '"' + (a.code === en.pickA ? ' checked' : '') + '>' + esc(a.name) + '</label>';
+    }).join('');
+    $('enAdvPick').hidden = false;
+  }
+  $('enAdvChips').addEventListener('change', function () { en.pickA = radio('adv'); });
+  function introFixed(name, code, advs) {
+    en.r = code; $('enIntroName').textContent = name; $('enIntroFixed').hidden = false; $('enIntroIn').hidden = true;
+    if (advs) { en.advs = advs; drawAdvs(); }
+  }
+  function introFree() {
+    $('enIntroFixed').hidden = true; $('enIntroIn').hidden = false; en.r = '';
+    $('enIntroCands').innerHTML = ''; $('enIntroMsg').hidden = true;
+    if (en.advs) { en.advs = en.advsBase; drawAdvs(); }
+  }
+  var lastQ = '';
+  function findIntro() {
+    var q = $('enIntro').value.trim();
+    if (!q || q === lastQ) return;
+    lastQ = q;
+    $('enIntroMsg').textContent = '探しています…'; $('enIntroMsg').hidden = false; $('enIntroCands').innerHTML = '';
+    post({ action: 'entryLookup', idToken: liff.getIDToken(), q: q }).then(function (r) {
+      if (!r.ok) { $('enIntroMsg').textContent = r.error; return; }
+      en.cands = r.cands || [];
+      if (!en.cands.length) { $('enIntroMsg').textContent = '見つかりませんでした。このお名前のまま登録できます（担当者が確認します）。'; return; }
+      $('enIntroMsg').textContent = 'ご紹介者を押してください。';
+      $('enIntroCands').innerHTML = en.cands.map(function (c, i) { return '<label><input type="radio" name="introc" value="' + i + '">' + esc(c.name) + ' さん</label>'; }).join('');
+    }).catch(function () { lastQ = ''; $('enIntroMsg').textContent = 'うまく探せませんでした。もう一度「探す」を押してください。'; });
+  }
+  $('enIntroFind').addEventListener('click', function () { lastQ = ''; findIntro(); });
+  $('enIntro').addEventListener('change', findIntro);
+  $('enIntroCands').addEventListener('change', function () {
+    var c = en.cands[Number(radio('introc'))];
+    if (c) introFixed(c.name, c.code, c.advs);
+  });
   function modeKey(v) { return v === 'b' || v === 'c' ? v : 'a'; }
   function radio(name) { var x = document.querySelector('input[name=' + name + ']:checked'); return x ? x.value : ''; }
   function setRadio(name, v) { var x = document.querySelector('input[name=' + name + '][value="' + v + '"]'); if (x) x.checked = true; }
@@ -194,35 +246,41 @@
     if (en.z === '0') { $('enBDesc').textContent = 'このあと積立申込サイトを開いて、担当アドバイザーと一緒に入力します'; $('enCDesc').textContent = 'LINEに届く準備リストを確かめてから、担当アドバイザーと申込フォームを入力する日時を予約します'; }
     return post({ action: 'entryInfo', r: en.r, a: en.a, m: en.mode, idToken: liff.getIDToken() }).then(function (r) {
       if (!r.ok) return fail(r.error);
-      if (r.intro && r.intro.name) { $('enIntroName').textContent = r.intro.name; $('enIntroFixed').hidden = false; }
-      else { $('enIntro').hidden = false; en.r = ''; }
-      if (r.adv && r.adv.name) { $('enAdvName').textContent = r.adv.name; $('enAdvBox').hidden = false; }
+      if (r.advs) { en.advsBase = r.advs; en.advs = r.advs; }   // QRなし：担当アドバイザーをお客様が選ぶ（12/1）
+      if (r.intro && r.intro.name) introFixed(r.intro.name, en.r, null);
+      else { $('enIntroIn').hidden = false; en.r = ''; }
+      if (r.adv && r.adv.name) { $('enAdvName').textContent = r.adv.name; $('enAdvBox').hidden = false; en.advs = null; }
       en.advBook = !!r.advBook; $('enCOpt').hidden = !en.advBook;
       var p = r.entry;
       if (p) {   // 前に登録したLINE：入れた内容を出す（直して送り直せる）
         $('enName').value = p.name; $('enKana').value = p.kana;
         setRadio('passport', p.passport); setRadio('benef', p.benef); setRadio('docs', p.docs);
-        if (!r.intro && p.introName) $('enIntro').value = p.introName;
+        if (!r.intro && p.introName) {
+          if (p.intro) introFixed(p.introName, p.intro, null); else $('enIntro').value = p.introName;
+        }
+        if (en.advs && !en.a) { if (p.advs && p.intro && !r.intro) en.advs = p.advs; en.pickA = p.adv || ''; }
         if (!qs.get('m')) en.mode = p.mode;
       }
+      drawAdvs();
       if (en.mode === 'c' && !en.advBook) en.mode = 'b';
       setRadio('mode', en.mode);
       show('enForm');
     });
   }
-  $('enIntroChg').addEventListener('click', function () { $('enIntroFixed').hidden = true; $('enIntro').hidden = false; en.r = ''; $('enIntro').focus(); });
+  $('enIntroChg').addEventListener('click', function () { introFree(); $('enIntro').focus(); });
   $('enForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = { action: 'entryRegister', idToken: liff.getIDToken(), name: $('enName').value.trim(), kana: $('enKana').value.trim(),
-      r: en.r, introName: $('enIntro').value.trim(), a: en.a, z: en.z, passport: radio('passport'), benef: radio('benef'), docs: radio('docs'), mode: en.mode };
+      r: en.r, introName: en.r ? '' : $('enIntro').value.trim(), a: en.a || en.pickA, z: en.z, passport: radio('passport'), benef: radio('benef'), docs: radio('docs'), mode: en.mode };
     var ng = !f.name ? 'お名前を入れてください。' : !f.kana ? 'フリガナを入れてください。'
-      : !f.r && !f.introName ? 'ご紹介者のお名前を入れてください。' : !f.passport || !f.benef || !f.docs ? '3つの質問に答えてください。' : '';
+      : !f.r && !f.introName ? 'ご紹介者のお名前を入れてください。' : !f.a ? '担当アドバイザーを選んでください。' : !f.passport || !f.benef || !f.docs ? '3つの質問に答えてください。' : '';
     if (ng) { $('enErr').textContent = ng; $('enErr').hidden = false; return; }
     $('enErr').hidden = true;
     var btn = $('enGo'); btn.disabled = true; btn.textContent = '送っています…';
     post(f).then(function (r) {
       if (!r.ok) { $('enErr').textContent = r.error; $('enErr').hidden = false; return; }
       en.key = r.key; en.next = r.next;
+      if (!en.a) { en.advBook = !!r.advBook; $('enCOpt').hidden = !en.advBook; if (en.mode === 'c' && !en.advBook) en.mode = 'b'; }
       $('enDoneName').textContent = r.name;
       // 入れたお名前をトークにも残す（管理画面のチャットで分かるように）。できない環境では何もしない
       try { if (liff.isInClient()) liff.sendMessages([{ type: 'text', text: r.msg }]).catch(function () {}); } catch (e) {}
