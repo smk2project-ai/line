@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>お客様のご登録</title>
+<meta name="robots" content="noindex">
+<!--
+  HorseJapan🐴お客様サポート（@947ipuvr、BMI）のお客様登録ページ。LIFF 2013070797-Sp4AFLNK のエンドポイント（2026-12-09）。
+  友だち追加の返信の「お客様のご登録」ボタンから開く。お名前・フリガナ・ご紹介者（探す）・担当アドバイザー（選ぶ）。
+  受け口GAS（MK2/gas/bmi_line Entry.gs）へ LINE の ID トークンと一緒に送る。?r=紹介者コード で紹介者を決めて開ける。
+-->
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  :root { --bg: #f4f1ea; --card: #fff; --text: #2f2a24; --muted: #776d60; --gold: #9a7b3c; --green: #06c755; --line: #e4ddcf; --err: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 40px; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: linear-gradient(180deg, #e9eef4 0%, var(--bg) 40%); color: var(--text); }
+  .card { max-width: 440px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 28px 22px; text-align: center; box-shadow: 0 4px 18px rgba(40, 40, 60, .06); }
+  .logo { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 44px; background: #f1ece1; border: 2px solid #d8c9a6; }
+  h1 { font-size: 19px; margin: 0 0 6px; }
+  .sub { color: var(--gold); font-size: 13px; letter-spacing: .06em; margin-bottom: 18px; }
+  p { line-height: 1.8; margin: 0 0 14px; font-size: 15px; }
+  .note { color: var(--muted); font-size: 13px; }
+  .err { color: var(--err); }
+  .btn { display: block; width: 100%; padding: 15px; margin: 18px 0 8px; border: 0; border-radius: 10px; background: var(--green); color: #fff; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .btn:disabled { opacity: .6; }
+  form { text-align: left; }
+  .lbl { display: block; font-weight: 700; font-size: 14px; margin: 16px 0 6px; }
+  .inp { width: 100%; padding: 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text); }
+  .fixed { padding: 11px 12px; border-radius: 10px; background: #f3efe4; font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips label { flex: 1 1 auto; text-align: center; border: 1px solid var(--line); border-radius: 999px; padding: 9px 12px; font-size: 14px; cursor: pointer; background: #fff; }
+  .chips input { position: absolute; opacity: 0; pointer-events: none; }
+  .chips label:has(input:checked) { border-color: var(--green); background: #e2f7ea; color: #0a7d3b; font-weight: 700; }
+  .row2 { display: flex; gap: 8px; }
+  .row2 .inp { flex: 1; }
+  .sbtn { flex: none; padding: 0 14px; border: 1px solid var(--green); border-radius: 10px; background: #fff; color: #0a7d3b; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.6; }
+  .linkbtn { background: none; border: 0; color: var(--gold); text-decoration: underline; font-size: 13px; cursor: pointer; padding: 0; }
+  .spin { width: 28px; height: 28px; margin: 10px auto; border: 3px solid var(--line); border-top-color: var(--gold); border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">🐴</div>
+  <h1>お客様のご登録</h1>
+  <div class="sub">HorseJapan お客様サポート</div>
+
+  <div id="loading"><div class="spin"></div><p class="note">読み込んでいます…</p></div>
+
+  <form id="enForm" hidden>
+    <p class="note" style="text-align:center">お申込みのご案内をLINEでお送りします。<br>はじめに、次の内容をお教えください。</p>
+    <label class="lbl" for="enName">お名前（漢字）</label>
+    <input class="inp" id="enName" autocomplete="name" placeholder="例：山田 花子">
+    <label class="lbl" for="enKana">フリガナ</label>
+    <input class="inp" id="enKana" placeholder="例：ヤマダ ハナコ">
+    <span class="lbl">ご紹介者</span>
+    <div class="fixed" id="enIntroFixed" hidden><span id="enIntroName"></span> さん　<button type="button" class="linkbtn" id="enIntroChg">違う場合</button></div>
+    <div id="enIntroIn" hidden>
+      <div class="row2"><input class="inp" id="enIntro" placeholder="お名前（フルネーム）か代理店コード（J005 など）"><button type="button" class="sbtn" id="enIntroFind">探す</button></div>
+      <div class="chips" id="enIntroCands" style="margin-top:8px"></div>
+      <p class="hint" id="enIntroMsg" hidden></p>
+    </div>
+    <div id="enAdvPick"><span class="lbl">担当アドバイザー</span><div class="chips" id="enAdvChips"></div>
+      <p class="hint">わからないときは「MK2」を選んでください。</p></div>
+    <p class="err" id="enErr" hidden></p>
+    <button class="btn" type="submit" id="enGo">登録する</button>
+  </form>
+
+  <div id="done" hidden>
+    <p><b id="doneName"></b> 様<br>ご登録ありがとうございます。</p>
+    <p class="note" id="doneFriend">担当アドバイザーから、お申込みのご案内をいたします。今後はこちらのLINEでご連絡いたします。</p>
+    <div id="addBox" hidden>
+      <p>公式LINEを<b>友だち追加</b>してください。ご案内はLINEでお送りします。</p>
+      <a class="btn" href="https://line.me/R/ti/p/@947ipuvr">友だち追加する</a>
+    </div>
+    <a class="btn" id="close" href="https://line.me/R/ti/p/@947ipuvr">トーク画面へ戻る</a>
+  </div>
+
+  <div id="error" hidden>
+    <p class="err" id="errText"></p>
+    <a class="btn" href="https://line.me/R/ti/p/@947ipuvr">公式LINEを開く</a>
+  </div>
+</div>
+
+<script>
+  var LIFF_ID = '2013070797-Sp4AFLNK';
+  var API = 'https://script.google.com/macros/s/AKfycbyOVYhvlDxKJEDdlICKMIXUP9nniVNOscC-A2cV9o80RnRgb92Py5dspAkuurY88CYKiQ/exec';
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) { ['loading', 'enForm', 'done', 'error'].forEach(function (x) { $(x).hidden = x !== id; }); }
+  function fail(msg) { $('errText').textContent = msg; show('error'); }
+  // GAS は text/plain で送ると事前確認なしで受け取れる
+  function post(body) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function radio(name) { var x = document.querySelector('input[name=' + name + ']:checked'); return x ? x.value : ''; }
+
+  var en = { r: '', advs: [], advsBase: [], pickA: '', cands: [] };
+  function drawAdvs() {
+    var list = en.advs || [];
+    if (!list.some(function (a) { return a.code === en.pickA; })) en.pickA = '';
+    $('enAdvChips').innerHTML = list.map(function (a) {
+      return '<label><input type="radio" name="adv" value="' + esc(a.code) + '"' + (a.code === en.pickA ? ' checked' : '') + '>' + esc(a.name) + '</label>';
+    }).join('');
+  }
+  $('enAdvChips').addEventListener('change', function () { en.pickA = radio('adv'); });
+  function introFixed(name, code, advs) {
+    en.r = code; $('enIntroName').textContent = name; $('enIntroFixed').hidden = false; $('enIntroIn').hidden = true;
+    if (advs) { en.advs = advs; drawAdvs(); }
+  }
+  function introFree() {
+    $('enIntroFixed').hidden = true; $('enIntroIn').hidden = false; en.r = '';
+    $('enIntroCands').innerHTML = ''; $('enIntroMsg').hidden = true; lastQ = '';
+    en.advs = en.advsBase; drawAdvs();
+  }
+  var lastQ = '';
+  function findIntro() {
+    var q = $('enIntro').value.trim();
+    if (!q || q === lastQ) return;
+    lastQ = q;
+    $('enIntroMsg').textContent = '探しています…'; $('enIntroMsg').hidden = false; $('enIntroCands').innerHTML = '';
+    post({ action: 'entryLookup', idToken: liff.getIDToken(), q: q }).then(function (r) {
+      if (!r.ok) { $('enIntroMsg').textContent = r.error; return; }
+      if ($('enIntro').value.trim() !== q) return;
+      en.cands = r.cands || [];
+      if (!en.cands.length) { $('enIntroMsg').textContent = '見つかりませんでした。このお名前のまま登録できます（担当者が確認します）。'; return; }
+      if (en.cands.length === 1) { $('enIntroMsg').hidden = true; introFixed(en.cands[0].name, en.cands[0].code, en.cands[0].advs); return; }
+      $('enIntroMsg').textContent = 'ご紹介者を押してください。';
+      $('enIntroCands').innerHTML = en.cands.map(function (c, i) { return '<label><input type="radio" name="introc" value="' + i + '">' + esc(c.name) + ' さん</label>'; }).join('');
+    }).catch(function () { lastQ = ''; $('enIntroMsg').textContent = 'うまく探せませんでした。もう一度「探す」を押してください。'; });
+  }
+  $('enIntroFind').addEventListener('click', function () { lastQ = ''; findIntro(); });
+  $('enIntro').addEventListener('change', findIntro);
+  var findTimer = null;
+  $('enIntro').addEventListener('input', function () { clearTimeout(findTimer); findTimer = setTimeout(findIntro, 700); });
+  $('enIntroCands').addEventListener('change', function () { var c = en.cands[Number(radio('introc'))]; if (c) introFixed(c.name, c.code, c.advs); });
+  $('enIntroChg').addEventListener('click', function () { introFree(); $('enIntro').focus(); });
+
+  liff.init({ liffId: LIFF_ID }).then(function () {
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    var qs = new URLSearchParams(location.search);
+    return post({ action: 'entryInfo', r: qs.get('r') || '', idToken: liff.getIDToken() }).then(function (r) {
+      if (!r.ok) return fail(r.error);
+      en.advsBase = r.advs || []; en.advs = en.advsBase;
+      if (r.intro && r.intro.name) introFixed(r.intro.name, r.intro.code, r.advs);
+      else $('enIntroIn').hidden = false;
+      var p = r.entry;
+      if (p) {   // 前に登録したLINE：入れた内容を出す（直して送り直せる）
+        $('enName').value = p.name; $('enKana').value = p.kana;
+        if (!(r.intro && r.intro.name) && p.introName) {
+          if (p.intro) introFixed(p.introName, p.intro, p.advs); else $('enIntro').value = p.introName;
+        }
+        en.pickA = p.adv || '';
+        $('enGo').textContent = '登録を直す';
+      }
+      drawAdvs();
+      show('enForm');
+    });
+  }).catch(function () { fail('読み込みに失敗しました。LINEアプリで開き直してください。'); });
+
+  $('enForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = { action: 'entryRegister', idToken: liff.getIDToken(), name: $('enName').value.trim(), kana: $('enKana').value.trim(),
+      r: en.r, introName: en.r ? '' : $('enIntro').value.trim(), a: en.pickA };
+    var ng = !f.name ? 'お名前を入れてください。' : !f.kana ? 'フリガナを入れてください。'
+      : !f.r && !f.introName ? 'ご紹介者のお名前を入れてください。' : !f.a ? '担当アドバイザーを選んでください。' : '';
+    if (ng) { $('enErr').textContent = ng; $('enErr').hidden = false; return; }
+    $('enErr').hidden = true;
+    var btn = $('enGo'), label = btn.textContent; btn.disabled = true; btn.textContent = '送っています…';
+    post(f).then(function (r) {
+      if (!r.ok) { $('enErr').textContent = r.error; $('enErr').hidden = false; return; }
+      $('doneName').textContent = r.name;
+      // 入れた内容をトークにも残す（管理画面のチャットで分かるように。受け口がお礼を返す）
+      try { if (liff.isInClient()) liff.sendMessages([{ type: 'text', text: r.msg }]).catch(function () {}); } catch (e) {}
+      return liff.getFriendship().then(function (x) { return x.friendFlag; }, function () { return r.friend; }).then(function (friend) {
+        $('doneFriend').hidden = !friend; $('close').hidden = !friend; $('addBox').hidden = !!friend;
+        show('done');
+      });
+    }).catch(function () {
+      $('enErr').textContent = 'うまくいきませんでした。時間をおいて、もう一度お試しください。'; $('enErr').hidden = false;
+    }).finally(function () { btn.disabled = false; btn.textContent = label; });
+  });
+</script>
+</body>
+</html>
